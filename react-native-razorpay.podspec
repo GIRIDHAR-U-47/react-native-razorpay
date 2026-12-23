@@ -39,5 +39,6 @@ Pod::Spec.new do |s|
   end
 
   s.dependency 'razorpay-pod'
+  s.dependency 'razorpay-core-pod'
 
 end
