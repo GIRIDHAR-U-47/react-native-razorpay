@@ -1,0 +1,37 @@
+name: iOS linkage comparison
+on: {push: {branches: [test/ios-linkage]}}
+permissions: {contents: read}
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: {variant: [baseline, candidate], linkage: [static, dynamic]}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - if: matrix.variant == 'baseline'
+        run: git show bf4199e^:react-native-razorpay.podspec > react-native-razorpay.podspec
+      - uses: actions/setup-node@v4
+        with: {node-version: '20'}
+      - name: Install sample dependencies
+        working-directory: sampleApps/Expo54Sample
+        run: npm install
+      - name: Generate iOS project
+        working-directory: sampleApps/Expo54Sample
+        run: npx expo prebuild --platform ios --no-install
+      - name: Install pods
+        working-directory: sampleApps/Expo54Sample/ios
+        env: {USE_FRAMEWORKS: "${{ matrix.linkage }}"}
+        run: grep -n USE_FRAMEWORKS Podfile && pod install
+      - name: Show linkage evidence
+        working-directory: sampleApps/Expo54Sample
+        run: grep -n razorpay ios/Podfile.lock; grep -R -n OTHER_LDFLAGS "ios/Pods/Target Support Files/Pods-Expo54Sample" || true
+      - name: Build simulator
+        working-directory: sampleApps/Expo54Sample
+        run: xcodebuild -workspace ios/Expo54Sample.xcworkspace -scheme Expo54Sample -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Inspect installed podspec
+        if: always()
+        working-directory: sampleApps/Expo54Sample
+        run: grep -n s.dependency node_modules/react-native-razorpay/react-native-razorpay.podspec || true
